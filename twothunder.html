@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="uk" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>twoThunder v4.3.1 — AI-асистент для Google Meet та Zoom</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            bgMain: '#090b10',
+            bgCard: '#0f131c',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Базове темне оформлення сторінки */
+    body {
+      background-color: #090b10;
+      color: #f3f4f6;
+      overflow-x: hidden;
+    }
+
+    /* Легка фонова сітка */
+    .bg-grid-pattern {
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* Плавне мерехтіння лампочок гірлянди */
+    @keyframes bulbTwinkle {
+      0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+      50% {
+        opacity: 0.45;
+        transform: scale(0.92);
+      }
+    }
+
+    .garland-bulb {
+      transform-box: fill-box;
+      transform-origin: top center;
+      animation: bulbTwinkle 2.8s ease-in-out infinite;
+    }
+
+    .garland-bulb:nth-child(odd) {
+      animation-duration: 2.3s;
+    }
+
+    .garland-bulb:nth-child(3n) {
+      animation-delay: 0.8s;
+      animation-duration: 3.1s;
+    }
+
+    .garland-bulb:nth-child(4n) {
+      animation-delay: 1.4s;
+    }
+
+    /* Акуратні картки */
+    .surface-card {
+      background: linear-gradient(180deg, rgba(18, 23, 35, 0.85) 0%, rgba(12, 16, 25, 0.92) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* Полотно снігопаду поверх фону без блокування кліків */
+    #snow-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 40;
+      transition: opacity 0.35s ease;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-sky-500/30 selection:text-sky-200 bg-grid-pattern relative">
+
+  <!-- Снігопад -->
+  <canvas id="snow-canvas"></canvas>
+
+  <!-- Святкова гірлянда вздовж верхнього краю -->
+  <div id="garland-overlay" class="fixed top-0 left-0 w-full pointer-events-none z-50 transition-opacity duration-300" aria-hidden="true">
+    <svg class="w-full h-9 block" viewBox="0 0 1440 38" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <filter id="glow-red" x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="2.5" result="blur" />
+          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+        <filter id="glow-yellow" x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="2.5" result="blur" />
+          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+        <filter id="glow-green" x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="2.5" result="blur" />
+          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+        <filter id="glow-blue" x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="2.5" result="blur" />
+          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+        <filter id="glow-cyan" x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="2.5" result="blur" />
+          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+      </defs>
+
+      <!-- Провисаючий провід -->
+      <path d="M0,2 Q120,14 240,2 Q360,14 480,2 Q600,14 720,2 Q840,14 960,2 Q1080,14 1200,2 Q1320,14 1440,2" stroke="rgba(148, 163, 184, 0.35)" stroke-width="1.2" fill="none" />
+
+      <!-- Контейнер для лампочок -->
+      <g id="garland-bulbs-group"></g>
+    </svg>
+  </div>
+
+  <!-- Верхня панель навігації -->
+  <header class="sticky top-0 z-30 border-b border-white/[0.06] bg-[#090b10]/85 backdrop-blur-xl">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <a href="#" class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+          </svg>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="font-bold text-lg tracking-tight text-white">twoThunder</span>
+          <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/[0.05] text-slate-300 border border-white/[0.08]">v4.3.1</span>
+        </div>
+      </a>
+
+      <nav class="hidden sm:flex items-center gap-6 text-sm font-medium text-slate-400">
+        <a href="#preview" class="hover:text-white transition-colors">Прев'ю HUD</a>
+        <a href="#install" class="hover:text-white transition-colors">Встановлення</a>
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <button id="toggle-winter-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-white/[0.04] hover:bg-white/[0.08] text-sky-300 border border-sky-500/25 transition-all cursor-pointer">
+          <span id="winter-btn-label">Зима: Увімк.</span>
+        </button>
+        <button onclick="openDownloadModal()" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition-all cursor-pointer">
+          <span>Завантажити</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6">
+    <!-- Головний блок -->
+    <section class="pt-12 pb-12 sm:pt-16 sm:pb-14 text-center">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs font-mono text-sky-300 mb-5">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span>v4.3.1 • Google Meet & Zoom</span>
+      </div>
+
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white mb-4">
+        twoThunder для Google Meet та Zoom
+      </h1>
+
+      <p class="text-sm sm:text-base text-slate-400 max-w-xl mx-auto mb-7">
+        Розпізнавання завдань з екрана та тихих субтитрів, швидкі відповіді від Gemini 3.8 і приховування інтерфейсу через <kbd class="px-1.5 py-0.5 rounded bg-white/[0.07] text-slate-200 font-mono text-xs">Alt + S</kbd>.
+      </p>
+
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+        <button onclick="openDownloadModal()" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition-all cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Завантажити v4.3.1 (.zip)</span>
+        </button>
+
+        <a href="#install" class="w-full sm:w-auto inline-flex items-center justify-center px-5 py-3 rounded-xl text-sm font-medium bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 border border-white/[0.08] transition-all">
+          Інструкція встановлення
+        </a>
+      </div>
+    </section>
+
+    <!-- Інтерактивне прев'ю HUD -->
+    <section id="preview" class="pb-16 scroll-mt-20">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div class="flex items-center gap-2">
+          <button id="tab-meet" onclick="switchPlatform('meet')" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/35 transition-all cursor-pointer">
+            Google Meet
+          </button>
+          <button id="tab-zoom" onclick="switchPlatform('zoom')" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white/[0.04] text-slate-400 border border-white/[0.08] hover:text-white transition-all cursor-pointer">
+            Zoom Web
+          </button>
+        </div>
+
+        <button onclick="toggleDemoStealth()" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] font-mono text-xs text-slate-200 transition-colors cursor-pointer">
+          <span>Stealth</span>
+          <kbd class="px-1.5 py-0.5 rounded bg-black/50 text-emerald-400">Alt + S</kbd>
+        </button>
+      </div>
+
+      <div class="rounded-2xl overflow-hidden border border-white/[0.1] bg-[#0c0f16] shadow-2xl">
+        <!-- Рядок браузера в симуляції -->
+        <div class="h-10 bg-[#121622] border-b border-white/[0.07] px-4 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-rose-500/70"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500/70"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500/70"></span>
+          </div>
+          <div id="browser-url" class="px-3 py-1 rounded-lg bg-black/40 border border-white/[0.06] font-mono text-[11px] text-slate-400 truncate">
+            https://meet.google.com/abc-defg-hij
+          </div>
+          <span class="text-[11px] font-mono text-slate-500 hidden sm:inline">v4.3.1</span>
+        </div>
+
+        <!-- Робоче поле -->
+        <div class="relative min-h-[360px] p-4 sm:p-6 flex flex-col justify-between bg-gradient-to-b from-[#0e121b] to-[#080a0f]">
+          <!-- Оверлей прихованого режиму -->
+          <div id="stealth-banner" class="hidden absolute inset-0 z-20 flex items-center justify-center p-4">
+            <div class="px-4 py-2.5 rounded-xl bg-black/85 border border-emerald-500/35 text-xs font-mono text-emerald-300 text-center">
+              Stealth активний — елементи twoThunder приховано (натисни Alt + S)
+            </div>
+          </div>
+
+          <!-- Панель HUD twoThunder -->
+          <div id="hud-pill" class="relative z-10 mx-auto transition-all duration-200">
+            <div class="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-2 rounded-2xl bg-[#111520]/95 border border-white/[0.12] shadow-lg">
+              <div class="flex items-center gap-1.5 pr-1">
+                <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                <span class="text-xs font-bold text-white">twoThunder</span>
+              </div>
+              <span class="text-[11px] font-mono text-slate-400 px-2 py-0.5 rounded-lg bg-white/[0.04]">v4.3.1</span>
+              <button id="demo-ai-toggle" onclick="toggleDemoAI()" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/40 hover:bg-sky-500/30 transition-colors cursor-pointer">
+                AI: On
+              </button>
+              <button onclick="triggerDemoSolve()" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors cursor-pointer">
+                Сканувати зараз
+              </button>
+            </div>
+          </div>
+
+          <!-- Демонстрація завдання -->
+          <div class="my-4 mx-auto w-full max-w-2xl rounded-2xl bg-[#141926]/90 border border-white/[0.08] p-4 sm:p-5">
+            <div class="flex items-center justify-between text-[11px] font-mono text-slate-400 mb-2.5 pb-2 border-b border-white/[0.06]">
+              <span id="share-label">Google Meet • Демонстрація екрана</span>
+              <span id="scan-status" class="text-emerald-400">● Готово</span>
+            </div>
+            <p id="task-text" class="text-sm sm:text-base text-slate-200 leading-relaxed">
+              У двох кошиках разом було <span class="font-mono text-sky-300">38 кг</span> яблук. Коли з першого кошика переклали в другий <span class="font-mono text-sky-300">5 кг</span>, то в першому стало на <span class="font-mono text-sky-300">2 кг</span> більше, ніж у другому. Скільки кілограмів яблук було в кожному кошику спочатку?
+            </p>
+          </div>
+
+          <!-- Субтитри та відповідь Gemini 3.8 -->
+          <div id="hud-bottom-widgets" class="grid grid-cols-1 md:grid-cols-2 gap-3 transition-all duration-200">
+            <div class="rounded-2xl bg-[#10141f]/95 border border-white/[0.09] p-3.5">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[11px] font-mono text-slate-400">Субтитри (Silent Captions)</span>
+                <span class="text-[10px] font-mono text-sky-400">DOM активний</span>
+              </div>
+              <p id="caption-preview" class="text-xs sm:text-sm text-slate-200 leading-snug">
+                <span class="text-slate-400">Спікер:</span> Хто вже порахував, скільки кілограмів було в першому кошику спочатку?
+              </p>
+            </div>
+
+            <div class="rounded-2xl bg-[#111927]/95 border border-emerald-500/30 p-3.5">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[11px] font-mono font-semibold text-emerald-300">Gemini 3.8 • Відповідь</span>
+                <button onclick="copyDemoAnswer()" type="button" class="text-[11px] font-mono text-slate-400 hover:text-white transition-colors cursor-pointer">
+                  Копіювати
+                </button>
+              </div>
+              <p id="ai-answer-text" class="text-xs sm:text-sm text-slate-100 leading-snug">
+                У першому кошику було <strong class="text-emerald-300">25 кг</strong>, у другому — <strong class="text-emerald-300">13 кг</strong>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Коротка інструкція встановлення -->
+    <section id="install" class="py-12 sm:py-16 border-t border-white/[0.06] scroll-mt-20">
+      <h2 class="text-2xl sm:text-3xl font-bold text-white mb-6 text-center">Встановлення розширення</h2>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="surface-card rounded-2xl p-5">
+          <div class="text-xs font-mono text-sky-400 mb-1.5">Крок 1</div>
+          <h3 class="text-sm font-bold text-white mb-1">Розпакуйте архів v4.3.1</h3>
+          <p class="text-xs sm:text-sm text-slate-400">
+            Завантажте <code class="font-mono text-sky-300">twoThunder-v4.3.1.zip</code> та розпакуйте в окрему папку.
+          </p>
+        </div>
+
+        <div class="surface-card rounded-2xl p-5">
+          <div class="text-xs font-mono text-sky-400 mb-1.5">Крок 2</div>
+          <h3 class="text-sm font-bold text-white mb-1">Відкрийте розширення браузера</h3>
+          <div class="mt-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-black/45 border border-white/[0.08]">
+            <code class="font-mono text-xs text-emerald-300 select-all">chrome://extensions</code>
+            <button onclick="copyExtensionsUrl()" type="button" class="px-2.5 py-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-[11px] text-slate-200 cursor-pointer">
+              Копіювати
+            </button>
+          </div>
+        </div>
+
+        <div class="surface-card rounded-2xl p-5">
+          <div class="text-xs font-mono text-sky-400 mb-1.5">Крок 3</div>
+          <h3 class="text-sm font-bold text-white mb-1">Увімкніть режим розробника</h3>
+          <p class="text-xs sm:text-sm text-slate-400">
+            Активуйте перемикач <strong class="text-slate-200">Режим розробника</strong> у правому верхньому куті.
+          </p>
+        </div>
+
+        <div class="surface-card rounded-2xl p-5">
+          <div class="text-xs font-mono text-emerald-400 mb-1.5">Крок 4</div>
+          <h3 class="text-sm font-bold text-white mb-1">Завантажте папку розширення</h3>
+          <p class="text-xs sm:text-sm text-slate-400">
+            Натисніть <strong class="text-slate-200">Завантажити розпаковане</strong>, виберіть папку <code class="font-mono text-slate-300">twoThunder</code> та вкажіть API-ключ.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Футер -->
+  <footer class="relative z-10 border-t border-white/[0.06] py-6 px-4 sm:px-6 text-xs text-slate-500">
+    <div class="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+      <span class="font-mono text-slate-400">twoThunder v4.3.1</span>
+      <span class="font-mono">Gemini 3.8 • Google Meet & Zoom</span>
+    </div>
+  </footer>
+
+  <!-- Модальне вікно завантаження v4.3.1 -->
+  <div id="download-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="w-full max-w-sm rounded-2xl bg-[#111520] border border-white/[0.12] p-5 shadow-2xl relative">
+      <button onclick="closeDownloadModal()" type="button" class="absolute top-3.5 right-3.5 w-8 h-8 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-slate-400 hover:text-white flex items-center justify-center cursor-pointer" aria-label="Закрити">
+        ✕
+      </button>
+
+      <h3 class="text-lg font-bold text-white mb-1">Завантажити twoThunder</h3>
+      <p class="text-xs text-slate-400 mb-4">Актуальна збірка розширення версії v4.3.1.</p>
+
+      <div class="rounded-xl bg-black/40 border border-white/[0.07] p-3 mb-4 space-y-1.5 text-xs font-mono">
+        <div class="flex justify-between">
+          <span class="text-slate-400">Версія:</span>
+          <span class="text-emerald-400">v4.3.1</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Архів:</span>
+          <span class="text-white">twoThunder-v4.3.1.zip</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Модель:</span>
+          <span class="text-sky-300">Gemini 3.8</span>
+        </div>
+      </div>
+
+      <button onclick="triggerArchiveDownload()" type="button" class="w-full py-2.5 rounded-xl text-sm font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition-colors cursor-pointer">
+        Завантажити twoThunder-v4.3.1.zip
+      </button>
+    </div>
+  </div>
+
+  <!-- Сповіщення -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 translate-y-20 opacity-0 pointer-events-none transition-all duration-300">
+    <div class="px-4 py-2.5 rounded-xl bg-[#131825] border border-sky-500/35 text-xs sm:text-sm font-medium text-white shadow-xl flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toast-message">Готово</span>
+    </div>
+  </div>
+
+  <script>
+    // Генерація гірлянди вздовж верхнього краю
+    (function renderGarland() {
+      const group = document.getElementById('garland-bulbs-group');
+      if (!group) return;
+
+      const palette = [
+        { fill: '#ef4444', filter: 'url(#glow-red)' },
+        { fill: '#facc15', filter: 'url(#glow-yellow)' },
+        { fill: '#22c55e', filter: 'url(#glow-green)' },
+        { fill: '#3b82f6', filter: 'url(#glow-blue)' },
+        { fill: '#38bdf8', filter: 'url(#glow-cyan)' }
+      ];
+
+      const totalBulbs = 28;
+      const totalWidth = 1440;
+      const step = totalWidth / totalBulbs;
+
+      for (let i = 0; i < totalBulbs; i++) {
+        const x = Math.round(step * i + step / 2);
+        const localT = (x % 240) / 240;
+        const wireY = 2 + 4 * localT * (1 - localT) * 12;
+        const color = palette[i % palette.length];
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'garland-bulb');
+
+        const cap = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        cap.setAttribute('x', x - 2.2);
+        cap.setAttribute('y', wireY - 1);
+        cap.setAttribute('width', '4.4');
+        cap.setAttribute('height', '4.5');
+        cap.setAttribute('rx', '1');
+        cap.setAttribute('fill', '#b45309');
+
+        const bulb = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        const by = wireY + 3.5;
+        bulb.setAttribute('d', `M ${x - 2.4} ${by + 2} C ${x - 3.6} ${by + 6}, ${x - 2.5} ${by + 11}, ${x} ${by + 12.5} C ${x + 2.5} ${by + 11}, ${x + 3.6} ${by + 6}, ${x + 2.4} ${by + 2} Z`);
+        bulb.setAttribute('fill', color.fill);
+        bulb.setAttribute('filter', color.filter);
+
+        g.appendChild(cap);
+        g.appendChild(bulb);
+        group.appendChild(g);
+      }
+    })();
+
+    // Анімація снігопаду та перемикач зими
+    let winterActive = true;
+    const snowCanvas = document.getElementById('snow-canvas');
+    const ctx = snowCanvas.getContext('2d');
+    let flakes = [];
+
+    function resizeSnow() {
+      snowCanvas.width = window.innerWidth;
+      snowCanvas.height = window.innerHeight;
+    }
+
+    function createFlakes() {
+      const count = Math.min(70, Math.floor(window.innerWidth / 20));
+      flakes = Array.from({ length: count }, () => ({
+        x: Math.random() * snowCanvas.width,
+        y: Math.random() * snowCanvas.height,
+        r: Math.random() * 2 + 0.9,
+        vy: Math.random() * 0.7 + 0.35,
+        vx: (Math.random() - 0.5) * 0.35,
+        alpha: Math.random() * 0.45 + 0.2
+      }));
+    }
+
+    function tickSnow() {
+      ctx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+      if (winterActive) {
+        for (const f of flakes) {
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(224, 242, 254, ${f.alpha})`;
+          ctx.fill();
+
+          f.y += f.vy;
+          f.x += f.vx;
+
+          if (f.y > snowCanvas.height + 6) {
+            f.y = -6;
+            f.x = Math.random() * snowCanvas.width;
+          }
+          if (f.x > snowCanvas.width + 6) f.x = -6;
+          if (f.x < -6) f.x = snowCanvas.width + 6;
+        }
+      }
+      requestAnimationFrame(tickSnow);
+    }
+
+    window.addEventListener('resize', () => {
+      resizeSnow();
+      createFlakes();
+    });
+    resizeSnow();
+    createFlakes();
+    tickSnow();
+
+    document.getElementById('toggle-winter-btn').addEventListener('click', () => {
+      winterActive = !winterActive;
+      const garland = document.getElementById('garland-overlay');
+      const label = document.getElementById('winter-btn-label');
+
+      if (winterActive) {
+        snowCanvas.style.opacity = '1';
+        garland.style.opacity = '1';
+        label.textContent = 'Зима: Увімк.';
+      } else {
+        snowCanvas.style.opacity = '0';
+        garland.style.opacity = '0';
+        label.textContent = 'Зима: Вимк.';
+      }
+    });
+
+    // Інтерактивне прев'ю платформ, AI та Stealth (Alt + S)
+    let stealthEnabled = false;
+    let aiEnabled = true;
+
+    function switchPlatform(platform) {
+      const meetBtn = document.getElementById('tab-meet');
+      const zoomBtn = document.getElementById('tab-zoom');
+      const urlBox = document.getElementById('browser-url');
+      const shareLabel = document.getElementById('share-label');
+
+      if (platform === 'meet') {
+        meetBtn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/35 transition-all cursor-pointer';
+        zoomBtn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white/[0.04] text-slate-400 border border-white/[0.08] hover:text-white transition-all cursor-pointer';
+        urlBox.textContent = 'https://meet.google.com/abc-defg-hij';
+        shareLabel.textContent = 'Google Meet • Демонстрація екрана';
+      } else {
+        zoomBtn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/35 transition-all cursor-pointer';
+        meetBtn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white/[0.04] text-slate-400 border border-white/[0.08] hover:text-white transition-all cursor-pointer';
+        urlBox.textContent = 'https://app.zoom.us/wc/676767/join';
+        shareLabel.textContent = 'Zoom Web • Захват Canvas / Екрана';
+      }
+    }
+
+    function toggleDemoStealth() {
+      stealthEnabled = !stealthEnabled;
+      const hudPill = document.getElementById('hud-pill');
+      const bottomWidgets = document.getElementById('hud-bottom-widgets');
+      const banner = document.getElementById('stealth-banner');
+
+      if (stealthEnabled) {
+        hudPill.classList.add('opacity-0', 'pointer-events-none');
+        bottomWidgets.classList.add('opacity-0', 'pointer-events-none');
+        banner.classList.remove('hidden');
+      } else {
+        hudPill.classList.remove('opacity-0', 'pointer-events-none');
+        bottomWidgets.classList.remove('opacity-0', 'pointer-events-none');
+        banner.classList.add('hidden');
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.altKey && (e.key === 's' || e.key === 'S' || e.key === 'і' || e.key === 'І')) {
+        e.preventDefault();
+        toggleDemoStealth();
+      }
+    });
+
+    function toggleDemoAI() {
+      aiEnabled = !aiEnabled;
+      const btn = document.getElementById('demo-ai-toggle');
+      const status = document.getElementById('scan-status');
+
+      if (aiEnabled) {
+        btn.textContent = 'AI: On';
+        btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/40 hover:bg-sky-500/30 transition-colors cursor-pointer';
+        status.textContent = '● Готово';
+        status.className = 'text-emerald-400';
+      } else {
+        btn.textContent = 'AI: Off';
+        btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold bg-white/[0.05] text-slate-400 border border-white/[0.1] hover:text-white transition-colors cursor-pointer';
+        status.textContent = '● Пауза';
+        status.className = 'text-slate-400';
+      }
+    }
+
+    const demoCases = [
+      {
+        task: 'У двох кошиках разом було <span class="font-mono text-sky-300">38 кг</span> яблук. Коли з першого кошика переклали в другий <span class="font-mono text-sky-300">5 кг</span>, то в першому стало на <span class="font-mono text-sky-300">2 кг</span> більше, ніж у другому. Скільки кілограмів яблук було в кожному кошику спочатку?',
+        caption: '<span class="text-slate-400">Спікер:</span> Хто вже порахував, скільки кілограмів було в першому кошику спочатку?',
+        answer: 'У першому кошику було <strong class="text-emerald-300">25 кг</strong>, у другому — <strong class="text-emerald-300">13 кг</strong>.'
+      },
+      {
+        task: 'Обчисліть значення виразу <span class="font-mono text-sky-300">2⁴ + 18 : 3</span> та назвіть підсумкове число.',
+        caption: '<span class="text-slate-400">Спікер:</span> Яке значення виходить у цьому прикладі?',
+        answer: 'Відповідь: <strong class="text-emerald-300">22</strong> (оскільки 2⁴ = 16, а 18 : 3 = 6; 16 + 6 = 22).'
+      }
+    ];
+    let currentCaseIndex = 0;
+
+    function triggerDemoSolve() {
+      currentCaseIndex = (currentCaseIndex + 1) % demoCases.length;
+      const item = demoCases[currentCaseIndex];
+      document.getElementById('task-text').innerHTML = item.task;
+      document.getElementById('caption-preview').innerHTML = item.caption;
+      document.getElementById('ai-answer-text').innerHTML = item.answer;
+      showToast('Оновлено відповідь від Gemini 3.8');
+    }
+
+    // Копіювання та модальне вікно
+    function copyToClipboard(text) {
+      const el = document.createElement('textarea');
+      el.value = text;
+      el.style.position = 'fixed';
+      el.style.opacity = '0';
+      document.body.appendChild(el);
+      el.select();
+      try {
+        document.execCommand('copy');
+      } catch (err) {
+        console.error('Copy failed:', err);
+      }
+      document.body.removeChild(el);
+    }
+
+    function copyExtensionsUrl() {
+      copyToClipboard('chrome://extensions');
+      showToast('Скопійовано chrome://extensions');
+    }
+
+    function copyDemoAnswer() {
+      const answerText = document.getElementById('ai-answer-text').innerText;
+      copyToClipboard(answerText);
+      showToast('Відповідь скопійовано');
+    }
+
+    function openDownloadModal() {
+      document.getElementById('download-modal').classList.remove('hidden');
+    }
+
+    function closeDownloadModal() {
+      document.getElementById('download-modal').classList.add('hidden');
+    }
+
+    function triggerArchiveDownload() {
+      closeDownloadModal();
+      showToast('Завантаження twoThunder-v4.3.1.zip розпочато');
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const textEl = document.getElementById('toast-message');
+      textEl.textContent = msg;
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 2500);
+    }
+  </script>
+</body>
+</html>
